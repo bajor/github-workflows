@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [1.0.0] - 2026-12-11
+
 ### Added
 
 - Portable `HYG-01` checks (`lib/install-release.sh`, `checks/secrets.sh`,
@@ -10,9 +12,12 @@
   `${XDG_CACHE_HOME:-$HOME/.cache}/unpolar-ci-checks/`.
 - Composite actions `.github/actions/secrets` and
   `.github/actions/repo-hygiene` accepting optional `base_sha`.
+- Reusable workflow `.github/workflows/hygiene.yml` accepting optional
+  `base_sha` and pinned to immutable merged `main` composite action commits.
 - Fail-fast `.github/workflows/ci.yml` covering `shellcheck`, YAML parsing,
   SHA-256-verified `actionlint`, Python integration tests, BATS behavioral
-  self-tests, composite action self-checks, and unconditional `ci-gate`.
+  self-tests, composite action + reusable workflow self-checks, and
+  unconditional `ci-gate`.
 - Apache-2.0 `LICENSE`, `AGENTS.md`, `CLAUDE.md`, and Entire local session
   capture configuration.
 

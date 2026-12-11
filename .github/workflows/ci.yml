@@ -111,6 +111,13 @@ jobs:
         with:
           base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
 
+  self-hygiene-workflow:
+    name: "self-check reusable hygiene workflow (HYG-01)"
+    needs: [lint-and-actionlint]
+    uses: ./.github/workflows/hygiene.yml
+    with:
+      base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+
   ci-gate:
     name: "ci-gate"
     if: always()
@@ -119,6 +126,7 @@ jobs:
       - existing-python-tests
       - hyg01-bats
       - self-hyg01-actions
+      - self-hygiene-workflow
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
