@@ -53,6 +53,28 @@ action SHA in a second commit in the same PR.
 Deletion affects the current `main` tree, not Git history or snapshots already
 imported into a browser. GitSync must synchronize, then the reader must re-import.
 
+## Portable HYG-01 checks (`secrets` and `repo-hygiene`)
+
+Portable bash checks under `checks/` enforce secret scanning and repository
+hygiene identically in local `pre-commit` hooks and GitHub Actions:
+
+- `lib/install-release.sh` downloads release archives with SHA-256 verification
+  and caches verified binaries under `${XDG_CACHE_HOME:-$HOME/.cache}/unpolar-ci-checks/`.
+- `checks/secrets.sh` runs cached, SHA-256-verified `gitleaks` in three modes:
+  - `--staged`: scans staged changes (`pre-commit`), reusing the cached binary offline.
+  - `--base <ref>`: scans strictly commits in `<ref>..HEAD` (diff-scoped PRs).
+  - default (no flags): scans full git history (for `main`).
+- `checks/repo-hygiene.sh` rejects files larger than 5 MiB and forbidden model
+  weight/dataset extensions (`.gguf`, `.safetensors`, `.bin`, `.pt`, etc.) in
+  three modes:
+  - `--staged`: inspects `git diff --cached` (`pre-commit`).
+  - `--base <ref>`: inspects added/modified blobs in `<ref>..HEAD` (PRs).
+  - default (no flags): inspects full `HEAD` (for `main`).
+
+Composite actions `.github/actions/secrets` and `.github/actions/repo-hygiene`
+expose both checks for GitHub Actions workflows with optional `base_sha`.
+
 ## Verification
 
-Run `python3 -m unittest discover -s tests -v`, `actionlint`, and `git diff --check`.
+Run `shellcheck -x lib/*.sh checks/*.sh`, `bats --timing tests/repo-hygiene.bats tests/secrets.bats tests/repo-contract.bats`,
+`python3 -m unittest discover -s tests -v`, `actionlint`, and `git diff --check`.

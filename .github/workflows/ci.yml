@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Stage 1 (fail-fast, seconds): static lint, YAML/actionlint, contract checks, and existing Python tests.
+  lint-and-actionlint:
+    name: "lint, shellcheck, actionlint, and zero-legacy check"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run shellcheck on portable checks
+        run: shellcheck -x lib/*.sh checks/*.sh
+      - name: Parse workflow and action YAML with Ruby Psych
+        run: |
+          ruby -ryaml -e '
+            files = Dir.glob(".github/workflows/*.yml") + Dir.glob(".github/workflows/*.yaml") + Dir.glob(".github/actions/*/action.yml")
+            abort("No YAML files found") if files.empty?
+            files.sort.each do |f|
+              YAML.safe_load(File.read(f), aliases: true)
+              puts "YAML OK: #{f}"
+            end
+          '
+      - name: Install SHA-256-verified actionlint and lint workflows
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          tarball="$tmp_dir/actionlint.tar.gz"
+          curl -fsSL \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            -o "$tarball"
+          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" -C "$tmp_dir" actionlint
+          shopt -s nullglob
+          files=(.github/workflows/*.yml .github/workflows/*.yaml)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No workflow files matched for actionlint" >&2
+            exit 1
+          fi
+          "$tmp_dir/actionlint" -color "${files[@]}"
+      - name: Verify zero forbidden legacy CI references and clean diff whitespace
+        run: |
+          set -euo pipefail
+          legacy_ci="build""kite"
+          if git grep -in "$legacy_ci"; then
+            echo "Found forbidden legacy CI reference" >&2
+            exit 1
+          fi
+          git diff --check
+
+  existing-python-tests:
+    name: "existing Python integration tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run unittest suite
+        run: python3 -m unittest discover -s tests -v
+
+  # Stage 2 (starts only after Stage 1 passes): B1-B4 & A1 BATS suite and self-check via composite actions.
+  hyg01-bats:
+    name: "HYG-01 BATS self-tests (B1-B4, A1)"
+    needs: [lint-and-actionlint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install bats
+        run: |
+          set -euo pipefail
+          if ! command -v bats >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bats
+          fi
+          bats --version
+      - name: Run HYG-01 behavioral tests
+        run: bats --timing tests/repo-hygiene.bats tests/secrets.bats tests/repo-contract.bats
+
+  self-hyg01-actions:
+    name: "self-check composite actions (HYG-01)"
+    needs: [lint-and-actionlint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Run secrets composite action (PR diff-scoped or full main)
+        uses: ./.github/actions/secrets
+        with:
+          base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+      - name: Run repo-hygiene composite action (PR diff-scoped or full main)
+        uses: ./.github/actions/repo-hygiene
+        with:
+          base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+
+  ci-gate:
+    name: "ci-gate"
+    if: always()
+    needs:
+      - lint-and-actionlint
+      - existing-python-tests
+      - hyg01-bats
+      - self-hyg01-actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all required CI jobs succeeded
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = {
+              job: info["result"]
+              for job, info in needs.items()
+              if info["result"] != "success"
+          }
+          if bad:
+              print(f"ci-gate failed: {bad}", file=sys.stderr)
+              sys.exit(1)
+          print("ci-gate passed.")
+          PY
