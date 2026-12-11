@@ -1,0 +1,31 @@
+name: Hygiene (HYG-01)
+
+on:
+  workflow_call:
+    inputs:
+      base_sha:
+        description: "Optional base git ref or commit SHA for diff-scoped PR scanning (empty runs full HEAD/history scan)."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: "secrets and repo-hygiene (HYG-01)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Run repository hygiene scan (HYG-01)
+        uses: bajor/github-workflows/.github/actions/repo-hygiene@8e98362d5f7ec2ea68831bc3101bb4aba6088f0c # main
+        with:
+          base_sha: ${{ inputs.base_sha }}
+      - name: Run secrets scan (HYG-01)
+        uses: bajor/github-workflows/.github/actions/secrets@8e98362d5f7ec2ea68831bc3101bb4aba6088f0c # main
+        with:
+          base_sha: ${{ inputs.base_sha }}

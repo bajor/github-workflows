@@ -74,6 +74,22 @@ hygiene identically in local `pre-commit` hooks and GitHub Actions:
 Composite actions `.github/actions/secrets` and `.github/actions/repo-hygiene`
 expose both checks for GitHub Actions workflows with optional `base_sha`.
 
+The reusable workflow `.github/workflows/hygiene.yml` runs both checks as a fast
+Stage 1 gate (diff-scoped on PRs when `base_sha` is provided, full `HEAD` and
+history scan on `main` when omitted):
+
+```yaml
+jobs:
+  hygiene:
+    name: "shared secrets and repo-hygiene (HYG-01)"
+    uses: bajor/github-workflows/.github/workflows/hygiene.yml@v1.0.0
+    with:
+      base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+```
+
+Like `delete-visual-explanation-svgs.yml`, `.github/workflows/hygiene.yml` pins
+its composite action calls to an immutable merged `main` commit SHA.
+
 ## Verification
 
 Run `shellcheck -x lib/*.sh checks/*.sh`, `bats --timing tests/repo-hygiene.bats tests/secrets.bats tests/repo-contract.bats`,
