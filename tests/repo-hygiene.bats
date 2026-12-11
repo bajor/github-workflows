@@ -14,7 +14,7 @@ setup() {
 @test "B3: fails when the repository has no commit to inspect" {
   run "$REPO_DIR/checks/repo-hygiene.sh"
   [ "$status" -ne 0 ]
-  [[ "$output" != *"No model artifacts"* ]]
+  assert_output_not_contains "No model artifacts"
 }
 
 @test "B3: fails on tracked model weights regardless of extension case" {
@@ -23,7 +23,7 @@ setup() {
   commit_all
   run "$REPO_DIR/checks/repo-hygiene.sh"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"models/Bielik 4.5B.GGUF"* ]]
+  assert_output_contains "models/Bielik 4.5B.GGUF"
 }
 
 @test "B3: fails on a tracked file larger than 5 MiB" {
@@ -31,7 +31,7 @@ setup() {
   commit_all
   run "$REPO_DIR/checks/repo-hygiene.sh"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"data.csv"* ]]
+  assert_output_contains "data.csv"
 }
 
 @test "B1: staged mode fails on a staged model weight not in HEAD" {
@@ -41,7 +41,7 @@ setup() {
   git add "models/Bielik 4.5B.GGUF"
   run "$REPO_DIR/checks/repo-hygiene.sh" --staged
   [ "$status" -eq 1 ]
-  [[ "$output" == *"models/Bielik 4.5B.GGUF"* ]]
+  assert_output_contains "models/Bielik 4.5B.GGUF"
 }
 
 @test "B1: staged mode fails on a staged file larger than 5 MiB not in HEAD" {
@@ -50,7 +50,7 @@ setup() {
   git add staged-data.csv
   run "$REPO_DIR/checks/repo-hygiene.sh" --staged
   [ "$status" -eq 1 ]
-  [[ "$output" == *"staged-data.csv"* ]]
+  assert_output_contains "staged-data.csv"
 }
 
 @test "B1: staged mode passes on clean staged files and ignores unstaged artifacts on unborn HEAD" {
@@ -79,8 +79,8 @@ setup() {
 
   run "$REPO_DIR/checks/repo-hygiene.sh" --base "$base_sha"
   [ "$status" -eq 0 ]
-  [[ "$output" != *"legacy.gguf"* ]]
-  [[ "$output" != *"legacy-large.csv"* ]]
+  assert_output_not_contains "legacy.gguf"
+  assert_output_not_contains "legacy-large.csv"
 }
 
 @test "B4: base mode fails on a newly added model weight while skipping untouched historical files" {
@@ -94,8 +94,8 @@ setup() {
 
   run "$REPO_DIR/checks/repo-hygiene.sh" --base "$base_sha"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"weights/new model.gguf"* ]]
-  [[ "$output" != *"legacy.gguf"* ]]
+  assert_output_contains "weights/new model.gguf"
+  assert_output_not_contains "legacy.gguf"
 }
 
 @test "B4: base mode fails on a newly added file larger than 5 MiB and supports --base=<ref>" {
@@ -108,8 +108,8 @@ setup() {
 
   run "$REPO_DIR/checks/repo-hygiene.sh" "--base=$base_sha"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"pr-big.csv"* ]]
-  [[ "$output" != *"legacy.gguf"* ]]
+  assert_output_contains "pr-big.csv"
+  assert_output_not_contains "legacy.gguf"
 }
 
 @test "B4: base mode catches renaming a clean file to a forbidden weight extension and allows deletion" {
@@ -123,7 +123,7 @@ setup() {
 
   run "$REPO_DIR/checks/repo-hygiene.sh" --base "$base_sha"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"renamed.gguf"* ]]
+  assert_output_contains "renamed.gguf"
 
   git rm -q renamed.gguf legacy.gguf
   commit_all "delete forbidden files"
@@ -136,7 +136,7 @@ setup() {
   commit_all
   run "$REPO_DIR/checks/repo-hygiene.sh" --base does-not-exist
   [ "$status" -ne 0 ]
-  [[ "$output" == *"invalid base ref"* ]]
+  assert_output_contains "invalid base ref"
 
   run "$REPO_DIR/checks/repo-hygiene.sh" --unknown
   [ "$status" -ne 0 ]

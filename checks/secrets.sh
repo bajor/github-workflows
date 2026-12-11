@@ -58,7 +58,7 @@ gitleaks="$(install_cached_release_binary \
   "$expected_archive_sha256" gitleaks "$expected_binary_sha256")"
 
 if [[ "$mode" == "staged" ]]; then
-  "$gitleaks" protect --staged --redact --no-banner --exit-code 1
+  "$gitleaks" protect --staged --verbose --no-color --redact --no-banner --exit-code 1
 elif [[ "$mode" == "base" ]]; then
   if ! base_commit="$(git rev-parse --verify --quiet "${base_ref}^{commit}")"; then
     echo "secrets: invalid base ref '$base_ref'" >&2
@@ -77,7 +77,7 @@ elif [[ "$mode" == "base" ]]; then
     echo "secrets: no commits in ${merge_base}..HEAD to scan."
     exit 0
   fi
-  "$gitleaks" git --log-opts="${merge_base}..${head_commit}" --redact --no-banner --exit-code 1 .
+  "$gitleaks" git --log-opts="${merge_base}..${head_commit}" --verbose --no-color --redact --no-banner --exit-code 1 .
 else
-  "$gitleaks" git --redact --no-banner --exit-code 1 .
+  "$gitleaks" git --verbose --no-color --redact --no-banner --exit-code 1 .
 fi

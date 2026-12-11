@@ -22,7 +22,10 @@ setup() {
   commit_all
   run "$REPO_DIR/checks/secrets.sh"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"leaks found: 1"* ]]
+  assert_output_contains "leaks found: 1"
+  assert_output_contains "settings.txt"
+  assert_output_contains "REDACTED"
+  assert_output_not_contains "kTqWzXbRvNpLmJdHgFsYcUaEoIiQxZtVbN"
 }
 
 @test "B2: staged mode fails on a staged synthetic secret and reuses cached gitleaks offline in under 2 seconds" {
@@ -32,7 +35,8 @@ setup() {
 
   run "$REPO_DIR/checks/secrets.sh" --staged
   [ "$status" -eq 1 ]
-  [[ "$output" == *"leaks found: 1"* ]]
+  assert_output_contains "leaks found: 1"
+  assert_output_contains "staged.txt"
 
   cached_bin="$(find "$XDG_CACHE_HOME/unpolar-ci-checks" -type f -name gitleaks)"
   [ -n "$cached_bin" ]
@@ -46,8 +50,8 @@ setup() {
   PATH="$BATS_TEST_TMPDIR/no-net:$PATH" run "$REPO_DIR/checks/secrets.sh" --staged
   elapsed="$SECONDS"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"leaks found: 1"* ]]
-  [[ "$output" != *"network disabled"* ]]
+  assert_output_contains "leaks found: 1"
+  assert_output_not_contains "network disabled"
   [ "$elapsed" -lt 2 ]
 }
 
@@ -63,7 +67,8 @@ setup() {
   cd nested/dir
   run "$REPO_DIR/checks/secrets.sh" --staged
   [ "$status" -eq 1 ]
-  [[ "$output" == *"leaks found: 1"* ]]
+  assert_output_contains "leaks found: 1"
+  assert_output_contains "unstaged.txt"
 }
 
 @test "B4: base mode fails on a secret in a new commit while skipping untouched historical commits" {
@@ -83,21 +88,23 @@ setup() {
 
   run "$REPO_DIR/checks/secrets.sh" --base "$base_sha"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"leaks found: 1"* ]]
-  [[ "$output" == *"pr-leak.txt"* ]]
-  [[ "$output" == *"$leak_commit"* ]]
-  [[ "$output" != *"legacy-secret.txt"* ]]
+  assert_output_contains "leaks found: 1"
+  assert_output_contains "pr-leak.txt"
+  assert_output_contains "$leak_commit"
+  assert_output_contains "REDACTED"
+  assert_output_not_contains "kTqWzXbRvNpLmJdHgFsYcUaEoIiQxZtVbN"
+  assert_output_not_contains "legacy-secret.txt"
 }
 
 @test "B4: base mode succeeds when base equals HEAD and fails on invalid base ref" {
   base_sha="$(git rev-parse HEAD)"
   run "$REPO_DIR/checks/secrets.sh" "--base=$base_sha"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no commits"* ]]
+  assert_output_contains "no commits"
 
   run "$REPO_DIR/checks/secrets.sh" --base does-not-exist
   [ "$status" -ne 0 ]
-  [[ "$output" == *"invalid base ref"* ]]
+  assert_output_contains "invalid base ref"
 }
 
 @test "A1: fails before execution when the cached gitleaks binary is corrupted" {
@@ -112,7 +119,7 @@ setup() {
 
   run "$REPO_DIR/checks/secrets.sh" --staged
   [ "$status" -ne 0 ]
-  [[ "$output" == *"checksum mismatch"* ]]
+  assert_output_contains "checksum mismatch"
   [ ! -e "$sentinel" ]
 }
 
@@ -126,7 +133,7 @@ setup() {
 
   run "$REPO_DIR/checks/secrets.sh" --staged
   [ "$status" -ne 0 ]
-  [[ "$output" == *"checksum mismatch"* ]]
+  assert_output_contains "checksum mismatch"
 }
 
 @test "A1: fails before extraction when a downloaded archive checksum is corrupted" {
@@ -145,7 +152,7 @@ setup() {
       "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   ' _ "$REPO_DIR" "$BATS_TEST_TMPDIR"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"checksum mismatch"* ]]
+  assert_output_contains "checksum mismatch"
   [ ! -e "$XDG_CACHE_HOME/unpolar-ci-checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/gitleaks" ]
 }
 
@@ -172,7 +179,7 @@ setup() {
 
   HOME=".relative-home" XDG_CACHE_HOME=".relative-cache" run "$REPO_DIR/checks/secrets.sh" --staged
   [ "$status" -ne 0 ]
-  [[ "$output" == *"cache directory unavailable"* ]]
+  assert_output_contains "cache directory unavailable"
 }
 
 @test "fails on unknown arguments" {
