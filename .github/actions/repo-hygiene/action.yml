@@ -1,0 +1,30 @@
+name: "Repository hygiene scan (HYG-01)"
+description: "Reject model weights, datasets, and files over 5 MiB (full HEAD by default, or diff-scoped with base_sha)."
+
+inputs:
+  base_sha:
+    description: "Optional base git ref or commit SHA for diff-scoped PR scanning."
+    required: false
+    default: ""
+  working_directory:
+    description: "Repository directory to scan."
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run repository hygiene scan
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        BASE_SHA: ${{ inputs.base_sha }}
+        WORKING_DIRECTORY: ${{ inputs.working_directory }}
+      run: |
+        set -euo pipefail
+        cd "$WORKING_DIRECTORY"
+        if [[ -n "$BASE_SHA" ]]; then
+          "$ACTION_PATH/../../../checks/repo-hygiene.sh" --base "$BASE_SHA"
+        else
+          "$ACTION_PATH/../../../checks/repo-hygiene.sh"
+        fi

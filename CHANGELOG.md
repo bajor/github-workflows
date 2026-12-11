@@ -2,10 +2,26 @@
 
 ## Unreleased
 
+### Added
+
+- Portable `HYG-01` checks (`lib/install-release.sh`, `checks/secrets.sh`,
+  `checks/repo-hygiene.sh`) supporting `--staged`, diff-scoped `--base <ref>`,
+  and full `HEAD`/history modes with SHA-256-verified cached `gitleaks` under
+  `${XDG_CACHE_HOME:-$HOME/.cache}/unpolar-ci-checks/`.
+- Composite actions `.github/actions/secrets` and
+  `.github/actions/repo-hygiene` accepting optional `base_sha`.
+- Fail-fast `.github/workflows/ci.yml` covering `shellcheck`, YAML parsing,
+  SHA-256-verified `actionlint`, Python integration tests, BATS behavioral
+  self-tests, composite action self-checks, and unconditional `ci-gate`.
+- Apache-2.0 `LICENSE`, `AGENTS.md`, `CLAUDE.md`, and Entire local session
+  capture configuration.
+
 ### Fixed
 
 - Exempt the exact GitHub SSH host `git@github.com` and integer literal
   `2147483647` from PII scans without hiding other findings on the same line.
+- Quote `$GITHUB_ENV` redirects in `.github/workflows/secret-scanning.yml` so
+  `actionlint` passes with zero warnings across all workflows.
 
 ## [0.3.0] - 2026-10-18
 
